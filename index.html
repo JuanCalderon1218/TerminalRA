@@ -33,8 +33,8 @@
   <model-viewer id="mv"
     src="modelos/terminal.glb"
     alt="Modelo 3D del Terminal Terrestre de Tacna"
-    ar ar-modes="scene-viewer webxr quick-look" ar-scale="auto" ar-placement="floor"
-    camera-controls touch-action="pan-y" shadow-intensity="1"
+    ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto" ar-placement="floor"
+    max-field-of-view="70deg" min-field-of-view="10deg" camera-controls touch-action="pan-y" shadow-intensity="1"
     interpolation-decay="150">
     <button slot="ar-button" class="ar-btn">📱 Ver en realidad aumentada</button>
   </model-viewer>
@@ -45,28 +45,26 @@
   <p id="estado" class="ayuda">Cargando modelo…</p>
   <script>
     // Escenas del modelo SketchUp (coordenadas SketchUp en metros: ojo y objetivo)
+    // Escenas en coordenadas SketchUp (metros): ojo y objetivo
     const ESCENAS = [
-      { nombre: 'Vista aérea',     ojo: [-20, -45, 75],  obj: [100, 80, 0],  fov: 50 },
-      { nombre: 'Ingreso',         target: '0.503m 0.048m -1.061m', orbit: '190deg 70deg 0.55m', fov: 30 },
-      { nombre: 'Zona de buses',   ojo: [82, 18, 16],    obj: [82, 64, 3],   fov: 65 },
-      { nombre: 'Estacionamiento', target: '1.119m 0.048m -1.515m', orbit: '-81deg 68deg 1.0m', fov: 30 },
-      { nombre: 'Rotonda',         ojo: [170, 150, 25],  obj: [150, 132, 2], fov: 55 }
+      { nombre: 'Vista aérea',     ojo: [-20, -45, 75],  obj: [100, 80, 0],  fov: 45 },
+      { nombre: 'Ingreso',         ojo: [52, 130, 14],   obj: [75, 101, 3],  fov: 55 },
+      { nombre: 'Zona de buses',   ojo: [82, 18, 16],    obj: [82, 64, 3],   fov: 60 },
+      { nombre: 'Estacionamiento', ojo: [25, 104, 24],   obj: [78, 122, 0],  fov: 55 },
+      { nombre: 'Rotonda',         ojo: [170, 150, 25],  obj: [150, 132, 2], fov: 50 }
     ];
-    // Centro y ancho aproximados del modelo en SketchUp (para ubicar las vistas
-    // aunque el exportador haya movido o escalado el modelo)
-    const SU_CENTRO = [115, 87], SU_ANCHO = 222;
+    // Escala del archivo .glb: 1 m de SketchUp = 0.004 m (maqueta 1:250)
+    const K = 0.004;
     const mv = document.getElementById('mv');
     const cont = document.getElementById('vistas');
     const estado = document.getElementById('estado');
     let timer = null, conv = null;
 
     mv.addEventListener('load', () => {
-      const c = mv.getBoundingBoxCenter(), d = mv.getDimensions();
-      const s = Math.max(d.x, d.z) / SU_ANCHO;      // escala real del archivo
-      const suelo = c.y - d.y / 2;
-      conv = p => [c.x + (p[0] - SU_CENTRO[0]) * s, suelo + p[2] * s, c.z - (p[1] - SU_CENTRO[1]) * s];
-      mv.maxCameraOrbit = `auto 180deg ${Math.max(d.x, d.z) * 3}m`;
-      mv.minCameraOrbit = `auto 0deg ${0.5 * s}m`;
+      // SketchUp (x, y, z arriba) -> glTF (x, y arriba, -z)
+      conv = p => [p[0] * K, p[2] * K, -p[1] * K];
+      mv.minCameraOrbit = 'auto 0deg 0.01m';
+      mv.maxCameraOrbit = 'auto 180deg 10m';
       estado.textContent = 'Usa los botones para recorrer el terminal. Para la realidad aumentada toca el botón rojo y apunta la cámara a una mesa o al piso; con dos dedos mueves y escalas el modelo.';
       ir(0);
     });
