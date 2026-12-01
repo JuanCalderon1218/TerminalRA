@@ -35,34 +35,56 @@
     alt="Modelo 3D del Terminal Terrestre de Tacna"
     ar ar-modes="webxr scene-viewer quick-look" ar-scale="auto"
     camera-controls touch-action="pan-y" shadow-intensity="1"
-    min-camera-orbit="auto 0deg 5m" max-camera-orbit="auto 180deg 400m"
-    camera-target="100m 0m -80m" camera-orbit="-44deg 67deg 189m" field-of-view="50deg"
     interpolation-decay="150">
     <button slot="ar-button" class="ar-btn">📱 Ver en realidad aumentada</button>
   </model-viewer>
 
   <div class="vistas" id="vistas"></div>
 
-  <p class="ayuda">Usa los botones para recorrer el terminal. Para la realidad aumentada toca el botón rojo y apunta la cámara a una mesa o al piso; mueve el celular despacio hasta que aparezca el modelo. Con dos dedos lo mueves y lo escalas.</p>
 
+  <p id="estado" class="ayuda">Cargando modelo…</p>
   <script>
-    // Escenas del modelo SketchUp (mismas cámaras que escenas.rb)
+    // Escenas del modelo SketchUp (coordenadas SketchUp en metros: ojo y objetivo)
     const ESCENAS = [
-      { nombre: 'Vista aérea',      target: '100m 0m -80m',  orbit: '-44deg 67deg 189m', fov: '50deg' },
-      { nombre: 'Ingreso',          target: '72m 3m -100m',  orbit: '180deg 91deg 24m',  fov: '60deg' },
-      { nombre: 'Zona de buses',    target: '82m 3m -64m',   orbit: '0deg 74deg 48m',    fov: '65deg' },
-      { nombre: 'Estacionamiento',  target: '110m 3m -128m', orbit: '-79deg 87deg 51m',  fov: '60deg' },
-      { nombre: 'Rotonda',          target: '150m 2m -132m', orbit: '132deg 49deg 35m',  fov: '55deg' }
+      { nombre: 'Vista aérea',     ojo: [-20, -45, 75],  obj: [100, 80, 0],  fov: 50 },
+      { nombre: 'Ingreso',         ojo: [72, 124, 2.5],  obj: [72, 100, 3],  fov: 60 },
+      { nombre: 'Zona de buses',   ojo: [82, 18, 16],    obj: [82, 64, 3],   fov: 65 },
+      { nombre: 'Estacionamiento', ojo: [60, 118, 6],    obj: [110, 128, 3], fov: 60 },
+      { nombre: 'Rotonda',         ojo: [170, 150, 25],  obj: [150, 132, 2], fov: 55 }
     ];
+    // Centro y ancho aproximados del modelo en SketchUp (para ubicar las vistas
+    // aunque el exportador haya movido o escalado el modelo)
+    const SU_CENTRO = [115, 87], SU_ANCHO = 222;
     const mv = document.getElementById('mv');
     const cont = document.getElementById('vistas');
-    let timer = null;
+    const estado = document.getElementById('estado');
+    let timer = null, conv = null;
+
+    mv.addEventListener('load', () => {
+      const c = mv.getBoundingBoxCenter(), d = mv.getDimensions();
+      const s = Math.max(d.x, d.z) / SU_ANCHO;      // escala real del archivo
+      const suelo = c.y - d.y / 2;
+      conv = p => [c.x + (p[0] - SU_CENTRO[0]) * s, suelo + p[2] * s, c.z - (p[1] - SU_CENTRO[1]) * s];
+      mv.maxCameraOrbit = `auto 180deg ${Math.max(d.x, d.z) * 3}m`;
+      mv.minCameraOrbit = `auto 0deg ${0.5 * s}m`;
+      estado.textContent = 'Usa los botones para recorrer el terminal. Para la realidad aumentada toca el botón rojo y apunta la cámara a una mesa o al piso; con dos dedos mueves y escalas el modelo.';
+      ir(0);
+    });
+    mv.addEventListener('error', () => {
+      estado.textContent = 'No se pudo cargar modelos/terminal.glb. Revisa que el archivo esté en la carpeta "modelos" y se llame exactamente terminal.glb.';
+      estado.style.color = '#ff8787';
+    });
 
     function ir(i) {
-      const e = ESCENAS[i];
-      mv.cameraTarget = e.target;
-      mv.cameraOrbit = e.orbit;
-      mv.fieldOfView = e.fov;
+      if (!conv) return;
+      const e = ESCENAS[i], o = conv(e.ojo), t = conv(e.obj);
+      const dx = o[0] - t[0], dy = o[1] - t[1], dz = o[2] - t[2];
+      const r = Math.hypot(dx, dy, dz);
+      const theta = Math.atan2(dx, dz) * 180 / Math.PI;
+      const phi = Math.acos(dy / r) * 180 / Math.PI;
+      mv.cameraTarget = `${t[0]}m ${t[1]}m ${t[2]}m`;
+      mv.cameraOrbit = `${theta}deg ${phi}deg ${r}m`;
+      mv.fieldOfView = `${e.fov}deg`;
       document.querySelectorAll('.vistas button[data-i]').forEach(b =>
         b.classList.toggle('activa', +b.dataset.i === i));
     }
@@ -73,6 +95,10 @@
       b.onclick = () => { detener(); ir(i); };
       cont.appendChild(b);
     });
+    const todo = document.createElement('button');
+    todo.textContent = 'Ver todo';
+    todo.onclick = () => { detener(); mv.cameraTarget = 'auto auto auto'; mv.cameraOrbit = '-45deg 60deg auto'; mv.fieldOfView = 'auto'; };
+    cont.appendChild(todo);
 
     const rec = document.createElement('button');
     rec.id = 'recorrido'; rec.textContent = '▶ Recorrido';
@@ -82,9 +108,7 @@
       timer = setInterval(() => { i = (i + 1) % ESCENAS.length; ir(i); }, 4000);
     };
     cont.appendChild(rec);
-
     function detener() { clearInterval(timer); timer = null; rec.textContent = '▶ Recorrido'; }
-    ir(0);
   </script>
 </body>
 </html>
